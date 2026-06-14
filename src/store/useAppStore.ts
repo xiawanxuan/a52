@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { StarPoint, ConversionLog, AppConfig, PrecessionParams } from '@/types';
+import { convertAncientToJ2000 } from '@/engine/coordEngine';
 
 const STORAGE_KEY = 'astro-arch-config';
 
@@ -33,6 +34,20 @@ function saveConfig(config: AppConfig): void {
   }
 }
 
+function recalculateStars(
+  stars: StarPoint[],
+  precession: PrecessionParams
+): StarPoint[] {
+  if (stars.length === 0) return stars;
+  const result: StarPoint[] = new Array(stars.length);
+  for (let i = 0; i < stars.length; i++) {
+    const star = stars[i];
+    const j2000 = convertAncientToJ2000(star.ancientCoord, precession);
+    result[i] = { ...star, j2000Coord: j2000 };
+  }
+  return result;
+}
+
 interface AppState {
   config: AppConfig;
   stars: StarPoint[];
@@ -64,7 +79,12 @@ export const useAppStore = create<AppState>((set) => ({
   setConfig: (partial) =>
     set((state) => {
       const newConfig = { ...state.config, ...partial, lastUpdated: Date.now() };
+      const hasPrecessionChange = partial.precession !== undefined;
       saveConfig(newConfig);
+      if (hasPrecessionChange && state.stars.length > 0) {
+        const newStars = recalculateStars(state.stars, newConfig.precession);
+        return { config: newConfig, stars: newStars };
+      }
       return { config: newConfig };
     }),
 
@@ -73,6 +93,10 @@ export const useAppStore = create<AppState>((set) => ({
       const newPrecession = { ...state.config.precession, ...partial };
       const newConfig = { ...state.config, precession: newPrecession, lastUpdated: Date.now() };
       saveConfig(newConfig);
+      if (state.stars.length > 0) {
+        const newStars = recalculateStars(state.stars, newPrecession);
+        return { config: newConfig, stars: newStars };
+      }
       return { config: newConfig };
     }),
 
