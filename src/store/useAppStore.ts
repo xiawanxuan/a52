@@ -1,6 +1,18 @@
 import { create } from 'zustand';
-import type { StarPoint, ConversionLog, AppConfig, PrecessionParams } from '@/types';
+import type {
+  StarPoint,
+  ConversionLog,
+  AppConfig,
+  PrecessionParams,
+  ModernStar,
+  MatchPair,
+  MatchStatistics,
+  MatchConfig,
+} from '@/types';
+import { DEFAULT_MATCH_CONFIG } from '@/types';
 import { convertAncientToJ2000 } from '@/engine/coordEngine';
+import { runMatching, computeMatchStatistics } from '@/engine/matchingEngine';
+import { BUILT_IN_MODERN_STARS } from '@/data/modernCatalog';
 
 const STORAGE_KEY = 'astro-arch-config';
 
@@ -48,6 +60,18 @@ function recalculateStars(
   return result;
 }
 
+function rematchIfNeeded(
+  stars: StarPoint[],
+  modernCatalog: ModernStar[],
+  matchConfig: MatchConfig,
+  existingPairs: MatchPair[]
+): { pairs: MatchPair[]; stats: MatchStatistics } | null {
+  if (existingPairs.length === 0) return null;
+  const pairs = runMatching(stars, modernCatalog, matchConfig);
+  const stats = computeMatchStatistics(stars, modernCatalog, pairs);
+  return { pairs, stats };
+}
+
 interface AppState {
   config: AppConfig;
   stars: StarPoint[];
@@ -55,6 +79,14 @@ interface AppState {
   hoveredStar: StarPoint | null;
   panelCollapsed: boolean;
   logPanelHeight: number;
+
+  modernStars: ModernStar[];
+  matchPairs: MatchPair[];
+  matchStats: MatchStatistics | null;
+  matchConfig: MatchConfig;
+  hoveredMatch: MatchPair | null;
+  showModernStars: boolean;
+  showMatchLines: boolean;
 
   setConfig: (partial: Partial<AppConfig>) => void;
   setPrecession: (partial: Partial<PrecessionParams>) => void;
@@ -66,9 +98,32 @@ interface AppState {
   setPanelCollapsed: (collapsed: boolean) => void;
   setLogPanelHeight: (height: number) => void;
   updateStarJ2000: (id: string, j2000: { ra: number; dec: number }) => void;
+
+  setModernStars: (stars: ModernStar[]) => void;
+  setMatchConfig: (partial: Partial<MatchConfig>) => void;
+  runMatch: () => void;
+  clearMatches: () => void;
+  setHoveredMatch: (match: MatchPair | null) => void;
+  setShowModernStars: (show: boolean) => void;
+  setShowMatchLines: (show: boolean) => void;
 }
 
-export const useAppStore = create<AppState>((set) => ({
+const EMPTY_STATS: MatchStatistics = {
+  totalAncient: 0,
+  totalModern: 0,
+  matchedCount: 0,
+  unmatchedAncient: 0,
+  unmatchedModern: 0,
+  avgAngularDistance: 0,
+  medianAngularDistance: 0,
+  maxAngularDistance: 0,
+  minAngularDistance: 0,
+  avgRaOffset: 0,
+  avgDecOffset: 0,
+  confidenceHistogram: {},
+};
+
+export const useAppStore = create<AppState>((set, get) => ({
   config: loadConfig(),
   stars: [],
   logs: [],
@@ -76,13 +131,26 @@ export const useAppStore = create<AppState>((set) => ({
   panelCollapsed: false,
   logPanelHeight: 180,
 
+  modernStars: BUILT_IN_MODERN_STARS,
+  matchPairs: [],
+  matchStats: null,
+  matchConfig: DEFAULT_MATCH_CONFIG,
+  hoveredMatch: null,
+  showModernStars: true,
+  showMatchLines: true,
+
   setConfig: (partial) =>
     set((state) => {
       const newConfig = { ...state.config, ...partial, lastUpdated: Date.now() };
       const hasPrecessionChange = partial.precession !== undefined;
       saveConfig(newConfig);
+
       if (hasPrecessionChange && state.stars.length > 0) {
         const newStars = recalculateStars(state.stars, newConfig.precession);
+        const rematch = rematchIfNeeded(newStars, state.modernStars, state.matchConfig, state.matchPairs);
+        if (rematch) {
+          return { config: newConfig, stars: newStars, matchPairs: rematch.pairs, matchStats: rematch.stats };
+        }
         return { config: newConfig, stars: newStars };
       }
       return { config: newConfig };
@@ -93,8 +161,13 @@ export const useAppStore = create<AppState>((set) => ({
       const newPrecession = { ...state.config.precession, ...partial };
       const newConfig = { ...state.config, precession: newPrecession, lastUpdated: Date.now() };
       saveConfig(newConfig);
+
       if (state.stars.length > 0) {
         const newStars = recalculateStars(state.stars, newPrecession);
+        const rematch = rematchIfNeeded(newStars, state.modernStars, state.matchConfig, state.matchPairs);
+        if (rematch) {
+          return { config: newConfig, stars: newStars, matchPairs: rematch.pairs, matchStats: rematch.stats };
+        }
         return { config: newConfig, stars: newStars };
       }
       return { config: newConfig };
@@ -113,4 +186,35 @@ export const useAppStore = create<AppState>((set) => ({
         s.id === id ? { ...s, j2000Coord: j2000 } : s
       ),
     })),
+
+  setModernStars: (stars) =>
+    set((state) => {
+      const rematch = rematchIfNeeded(state.stars, stars, state.matchConfig, state.matchPairs);
+      if (rematch) {
+        return { modernStars: stars, matchPairs: rematch.pairs, matchStats: rematch.stats };
+      }
+      return { modernStars: stars };
+    }),
+
+  setMatchConfig: (partial) =>
+    set((state) => {
+      const newConfig = { ...state.matchConfig, ...partial };
+      const rematch = rematchIfNeeded(state.stars, state.modernStars, newConfig, state.matchPairs);
+      if (rematch) {
+        return { matchConfig: newConfig, matchPairs: rematch.pairs, matchStats: rematch.stats };
+      }
+      return { matchConfig: newConfig };
+    }),
+
+  runMatch: () => {
+    const state = get();
+    const pairs = runMatching(state.stars, state.modernStars, state.matchConfig);
+    const stats = computeMatchStatistics(state.stars, state.modernStars, pairs);
+    set({ matchPairs: pairs, matchStats: stats });
+  },
+
+  clearMatches: () => set({ matchPairs: [], matchStats: EMPTY_STATS, hoveredMatch: null }),
+  setHoveredMatch: (match) => set({ hoveredMatch: match }),
+  setShowModernStars: (show) => set({ showModernStars: show }),
+  setShowMatchLines: (show) => set({ showMatchLines: show }),
 }));

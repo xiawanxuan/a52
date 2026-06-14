@@ -1,4 +1,4 @@
-import { CONSTELLATION_COLORS } from '@/types';
+import { CONSTELLATION_COLORS, MODERN_STAR_COLOR, MATCH_LINE_COLOR, MATCH_HIGHLIGHT_COLOR } from '@/types';
 import * as THREE from 'three';
 
 export const SPHERE_RADIUS = 500;
@@ -11,9 +11,20 @@ export const EQUATORIAL_COLOR = 0x4fc3f7;
 
 export const ECLIPTIC_COLOR = 0xffa726;
 
+export const MODERN_COLOR_HEX = MODERN_STAR_COLOR;
+export const MATCH_LINE_HEX = MATCH_LINE_COLOR;
+export const MATCH_HIGHLIGHT_HEX = MATCH_HIGHLIGHT_COLOR;
+
 export function getStarColor(group: string): THREE.Color {
   const hex = CONSTELLATION_COLORS[group] ?? '#78909c';
   return new THREE.Color(hex);
+}
+
+export function getModernColor(magnitude: number): THREE.Color {
+  const c = new THREE.Color(MODERN_STAR_COLOR);
+  const dim = Math.max(0.4, 1 - Math.max(0, magnitude) / 8);
+  c.multiplyScalar(dim);
+  return c;
 }
 
 export const STAR_SHADER_VERTEX = `

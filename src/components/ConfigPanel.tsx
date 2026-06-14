@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { ChevronDown, ChevronRight, Settings, Clock, Save } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
 import { MANSIONS } from '@/types';
+import { MatchPanel } from './MatchPanel';
 
 export function ConfigPanel() {
   const config = useAppStore((s) => s.config);
@@ -199,6 +200,8 @@ export function ConfigPanel() {
               </button>
             </div>
           </div>
+
+          <MatchPanel />
 
           <div className="text-[#78909c] text-[10px] pt-1">
             已加载 {stars.length} 个星点

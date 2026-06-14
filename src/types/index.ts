@@ -25,6 +25,51 @@ export interface StarPoint {
   constellationGroup: string;
 }
 
+export interface ModernStar {
+  id: string;
+  hipId: number;
+  name: string;
+  commonName: string | null;
+  j2000Coord: J2000Coord;
+  magnitude: number;
+  spectralType: string | null;
+  bayerName: string | null;
+  constellationIAU: string | null;
+}
+
+export interface MatchPair {
+  id: string;
+  ancientStarId: string;
+  modernStarId: string;
+  angularDistanceDeg: number;
+  raOffsetDeg: number;
+  decOffsetDeg: number;
+  confidence: number;
+  matchedAt: number;
+}
+
+export interface MatchStatistics {
+  totalAncient: number;
+  totalModern: number;
+  matchedCount: number;
+  unmatchedAncient: number;
+  unmatchedModern: number;
+  avgAngularDistance: number;
+  medianAngularDistance: number;
+  maxAngularDistance: number;
+  minAngularDistance: number;
+  avgRaOffset: number;
+  avgDecOffset: number;
+  confidenceHistogram: Record<string, number>;
+}
+
+export interface MatchConfig {
+  maxAngularDistanceDeg: number;
+  minConfidence: number;
+  enableSymmetricMatch: boolean;
+  magnitudeWeight: number;
+}
+
 export interface ConversionLog {
   timestamp: number;
   input: AncientCoord;
@@ -46,7 +91,10 @@ export type EventBusEvent =
   | { type: 'EXPORT_JSON' }
   | { type: 'CONFIG_UPDATED'; payload: Partial<AppConfig> }
   | { type: 'CLEAR_LOGS' }
-  | { type: 'STAR_HOVER'; payload: StarPoint | null };
+  | { type: 'STAR_HOVER'; payload: StarPoint | null }
+  | { type: 'RUN_MATCH' }
+  | { type: 'CLEAR_MATCHES' }
+  | { type: 'MATCH_HOVER'; payload: MatchPair | null };
 
 export const MANSIONS: string[] = [
   '角', '亢', '氐', '房', '心', '尾', '箕',
@@ -72,3 +120,14 @@ export const CONSTELLATION_GROUPS = [
   '中官',
   '外官',
 ];
+
+export const MODERN_STAR_COLOR = 0xffffff;
+export const MATCH_LINE_COLOR = 0xffd54f;
+export const MATCH_HIGHLIGHT_COLOR = 0xff7043;
+
+export const DEFAULT_MATCH_CONFIG: MatchConfig = {
+  maxAngularDistanceDeg: 5.0,
+  minConfidence: 0.6,
+  enableSymmetricMatch: true,
+  magnitudeWeight: 0.3,
+};

@@ -4,6 +4,8 @@ import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { StarPoints } from './StarPoints';
 import { ReferenceLines } from './ReferenceLines';
+import { ModernStarPoints } from './ModernStars';
+import { MatchLines } from './MatchLines';
 import { BG_COLOR, SPHERE_RADIUS } from './materials';
 import { useAppStore } from '@/store/useAppStore';
 import { FPSMonitor } from '@/components/FPSMonitor';
@@ -89,7 +91,9 @@ function Scene() {
       <PerformanceOptimizer />
       <ambientLight intensity={0.12} />
       <StarPoints />
+      <ModernStarPoints />
       <ReferenceLines />
+      <MatchLines />
       <BackgroundStars />
       <AtmosphereGlow />
       <OrbitControls
@@ -107,8 +111,23 @@ function Scene() {
 
 export function CelestialSphere() {
   const hoveredStar = useAppStore((s) => s.hoveredStar);
+  const hoveredMatch = useAppStore((s) => s.hoveredMatch);
   const stars = useAppStore((s) => s.stars);
+  const modernStars = useAppStore((s) => s.modernStars);
+  const matchPairs = useAppStore((s) => s.matchPairs);
   const convertedCount = stars.filter((s) => s.j2000Coord !== null).length;
+
+  const modernMap = useMemo(() => {
+    const m = new Map<string, typeof modernStars[number]>();
+    modernStars.forEach((s) => m.set(s.id, s));
+    return m;
+  }, [modernStars]);
+
+  const ancientMap = useMemo(() => {
+    const m = new Map<string, typeof stars[number]>();
+    stars.forEach((s) => m.set(s.id, s));
+    return m;
+  }, [stars]);
 
   return (
     <div className="relative w-full h-full">
@@ -126,14 +145,22 @@ export function CelestialSphere() {
       >
         <Scene />
       </Canvas>
-      <div className="absolute top-3 left-3 flex items-center gap-2">
+      <div className="absolute top-3 left-3 flex items-center gap-2 flex-wrap">
         <FPSMonitor />
         <div className="bg-[#0a0e1a]/85 backdrop-blur-sm border border-[#1e3a5f]/30 rounded-lg px-2.5 py-1 text-[11px] font-mono text-[#78909c]">
-          {convertedCount}/{stars.length} 星点
+          {convertedCount}/{stars.length} 古星
         </div>
+        <div className="bg-[#0a0e1a]/85 backdrop-blur-sm border border-[#1e3a5f]/30 rounded-lg px-2.5 py-1 text-[11px] font-mono text-[#4fc3f7]">
+          {modernStars.length} 现代星
+        </div>
+        {matchPairs.length > 0 && (
+          <div className="bg-[#0a0e1a]/85 backdrop-blur-sm border border-[#1e3a5f]/30 rounded-lg px-2.5 py-1 text-[11px] font-mono text-[#ffd54f]">
+            {matchPairs.length} 匹配
+          </div>
+        )}
       </div>
       {hoveredStar && (
-        <div className="absolute top-3 right-[180px] bg-[#0a0e1a]/90 backdrop-blur-sm border border-[#1e3a5f]/50 rounded-lg px-3 py-2 text-[#e8e8f0] text-sm pointer-events-none shadow-lg">
+        <div className="absolute top-3 right-3 bg-[#0a0e1a]/90 backdrop-blur-sm border border-[#1e3a5f]/50 rounded-lg px-3 py-2 text-[#e8e8f0] text-sm pointer-events-none shadow-lg min-w-[180px]">
           <div className="font-bold text-[#d4a84b] tracking-wide">{hoveredStar.name}</div>
           <div className="text-xs text-[#78909c] mt-0.5">
             {hoveredStar.mansion}宿 · {hoveredStar.constellationGroup}
@@ -150,6 +177,37 @@ export function CelestialSphere() {
           )}
         </div>
       )}
+      {hoveredMatch && (() => {
+        const ancient = ancientMap.get(hoveredMatch.ancientStarId);
+        const modern = modernMap.get(hoveredMatch.modernStarId);
+        if (!ancient || !modern) return null;
+        return (
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-[#0a0e1a]/95 backdrop-blur-sm border border-[#ffd54f]/40 rounded-lg px-4 py-3 text-[#e8e8f0] text-sm pointer-events-none shadow-xl min-w-[360px]">
+            <div className="flex items-center justify-between mb-2">
+              <span className="font-bold text-[#ffd54f] tracking-wide">匹配对偏差</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#ffd54f]/20 text-[#ffd54f] font-mono">
+                {(hoveredMatch.confidence * 100).toFixed(0)}%
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px]">
+              <div className="text-[#78909c]">古星:</div>
+              <div className="text-[#d4a84b]">{ancient.name}</div>
+              <div className="text-[#78909c]">现代星:</div>
+              <div className="text-[#ffffff]">{modern.commonName || modern.bayerName || modern.name}</div>
+              <div className="text-[#78909c]">角距离:</div>
+              <div className="text-[#ef5350] font-mono">{hoveredMatch.angularDistanceDeg.toFixed(4)}°</div>
+              <div className="text-[#78909c]">RA偏差:</div>
+              <div className="text-[#4fc3f7] font-mono">
+                {hoveredMatch.raOffsetDeg >= 0 ? '+' : ''}{hoveredMatch.raOffsetDeg.toFixed(4)}°
+              </div>
+              <div className="text-[#78909c]">Dec偏差:</div>
+              <div className="text-[#ffa726] font-mono">
+                {hoveredMatch.decOffsetDeg >= 0 ? '+' : ''}{hoveredMatch.decOffsetDeg.toFixed(4)}°
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
