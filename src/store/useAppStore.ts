@@ -1,0 +1,92 @@
+import { create } from 'zustand';
+import type { StarPoint, ConversionLog, AppConfig, PrecessionParams } from '@/types';
+
+const STORAGE_KEY = 'astro-arch-config';
+
+const DEFAULT_PRECESSION: PrecessionParams = {
+  obliquity: 23.4393,
+  epochYear: 128,
+  longitudeOfPeriapsis: 102.937,
+};
+
+function loadConfig(): AppConfig {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      return JSON.parse(raw) as AppConfig;
+    }
+  } catch {
+    // ignore
+  }
+  return {
+    precession: DEFAULT_PRECESSION,
+    timezone: 8,
+    lastUpdated: Date.now(),
+  };
+}
+
+function saveConfig(config: AppConfig): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+  } catch {
+    // ignore
+  }
+}
+
+interface AppState {
+  config: AppConfig;
+  stars: StarPoint[];
+  logs: ConversionLog[];
+  hoveredStar: StarPoint | null;
+  panelCollapsed: boolean;
+  logPanelHeight: number;
+
+  setConfig: (partial: Partial<AppConfig>) => void;
+  setPrecession: (partial: Partial<PrecessionParams>) => void;
+  setStars: (stars: StarPoint[]) => void;
+  addStar: (star: StarPoint) => void;
+  addLog: (log: ConversionLog) => void;
+  clearLogs: () => void;
+  setHoveredStar: (star: StarPoint | null) => void;
+  setPanelCollapsed: (collapsed: boolean) => void;
+  setLogPanelHeight: (height: number) => void;
+  updateStarJ2000: (id: string, j2000: { ra: number; dec: number }) => void;
+}
+
+export const useAppStore = create<AppState>((set) => ({
+  config: loadConfig(),
+  stars: [],
+  logs: [],
+  hoveredStar: null,
+  panelCollapsed: false,
+  logPanelHeight: 180,
+
+  setConfig: (partial) =>
+    set((state) => {
+      const newConfig = { ...state.config, ...partial, lastUpdated: Date.now() };
+      saveConfig(newConfig);
+      return { config: newConfig };
+    }),
+
+  setPrecession: (partial) =>
+    set((state) => {
+      const newPrecession = { ...state.config.precession, ...partial };
+      const newConfig = { ...state.config, precession: newPrecession, lastUpdated: Date.now() };
+      saveConfig(newConfig);
+      return { config: newConfig };
+    }),
+
+  setStars: (stars) => set({ stars }),
+  addStar: (star) => set((state) => ({ stars: [...state.stars, star] })),
+  addLog: (log) => set((state) => ({ logs: [...state.logs, log] })),
+  clearLogs: () => set({ logs: [] }),
+  setHoveredStar: (star) => set({ hoveredStar: star }),
+  setPanelCollapsed: (collapsed) => set({ panelCollapsed: collapsed }),
+  setLogPanelHeight: (height) => set({ logPanelHeight: height }),
+  updateStarJ2000: (id, j2000) =>
+    set((state) => ({
+      stars: state.stars.map((s) =>
+        s.id === id ? { ...s, j2000Coord: j2000 } : s
+      ),
+    })),
+}));
